@@ -998,3 +998,73 @@ function ffV110MoneyCompact(n){
  if(a>=1e4)return sign+(a/1e4).toLocaleString('ko-KR',{maximumFractionDigits:1})+'만원';
  return sign+Math.round(a).toLocaleString('ko-KR')+'원';
 }
+function ffV110Liquidity(){let total=0;for(const o of selected()){const st=db.months?.[month()]?.[o];for(const a of st?.assets||[]){if(['현금','예금'].includes(a.kind)||(!a.kind&&['예금·현금','현금','예금'].includes(a.group)))total+=Math.max(0,Number(a.amount)||0)}}return total}
+function ffV110Essentials(){
+ const essentials=new Set(['식비','주거비','교통비','통신비','의료·건강','보험료','대출이자']);
+ let m=month(),tot=0,ct=0;
+ for(let i=0;i<3;i++){
+  if(ffV110HasFlow(m)){
+   const t=totals(m),v=[...essentials].reduce((a,k)=>a+Math.max(0,Number(t.categories[k]||0)),0);
+   if(v>0){tot+=v;ct++}
+  }
+  m=ffV110PriorMonth(m);
+ }
+ return ct?{average:tot/ct,months:ct}:null;
+}
+function ffV110Insights(){
+ const m=month(),prior=ffV110PriorMonth(m),t=totals(),p=totals(prior),hasPrior=ffV110HasAssetSnapshot(prior),hasCurrent=ffV110HasAssetSnapshot(m),net=t.assets-t.debts,oldNet=p.assets-p.debts,change=net-oldNet;
+ const spend=out(t),hasFlow=ffV110HasFlow(m),previousSpend=ffV110HasFlow(prior)?out(p):null;
+ const budget=ffV110Budget,emergency=ffV110Essentials(),liquid=ffV110Liquidity();
+ const runway=emergency?liquid/emergency.average:null;
+ const budgetRatio=budget!==null&&budget>0?spend/budget*100:null;
+ const movement=hasPrior&&hasCurrent?(change>=0?'+':'−')+ffV110MoneyCompact(Math.abs(change)):'비교 대기';
+ return `<section class="ff-insight-section" aria-label="자동 재무 인사이트">
+  <div class="ff-insight-title"><h3>한눈에 보는 재무 건강</h3><span class="ff-insight-sub">자동 계산 · 추가 입력 0개</span></div>
+  <div class="ff-insight-grid">
+    <div class="ff-insight-tile"><span class="ff-insight-label">전월 대비 순자산</span><strong class="ff-insight-main ${change<0?'ff-insight-bad':'ff-insight-good'}">${movement}</strong><small class="ff-insight-detail">${hasPrior&&hasCurrent?'전월 말 기록과 비교':'전월·당월 자산/부채 기록 필요'}</small></div>
+    <div class="ff-insight-tile"><span class="ff-insight-label">이번 달 소비</span><strong class="ff-insight-main">${hasFlow?ffV110MoneyCompact(spend):'기록 없음'}</strong><small class="ff-insight-detail">${previousSpend!==null?'전월 대비 '+(spend-previousSpend>=0?'+':'−')+ffV110MoneyCompact(Math.abs(spend-previousSpend)):'전월 기록이 있으면 자동 비교'}</small></div>
+    <div class="ff-insight-tile"><span class="ff-insight-label">소비 예산${budget===null?' · 선택':' · 설정됨'}</span>
+       <strong class="ff-insight-main">${budget===null?'미설정':budget===0?'0원':budgetRatio.toFixed(0)+'% 사용'}</strong>
+       ${budget!==null&&budget>0?`<div class="ff-insight-rail"><div class="ff-insight-fill ${budgetRatio>100?'is-over':''}" style="width:${Math.min(100,Math.max(0,budgetRatio)).toFixed(2)}%"></div></div><small class="ff-insight-detail">${spend>budget?'예산 초과 '+ffV110MoneyCompact(spend-budget):'남은 예산 '+ffV110MoneyCompact(budget-spend)}</small>`:`<button type="button" id="ffV110BudgetLink" class="ff-insight-action">${previousSpend!==null?'지난달 소비로 예산 설정':'예산은 필요할 때만 설정'}</button>`}
+    </div>
+    <div class="ff-insight-tile"><span class="ff-insight-label">현금성 자산 여력</span><strong class="ff-insight-main">${runway===null?'계산 대기':runway.toLocaleString('ko-KR',{maximumFractionDigits:1})+'개월'}</strong><small class="ff-insight-detail">${emergency?`현금·예금 ${ffV110MoneyCompact(liquid)} / 월 필수비용 추정`:'필수생활비 기록이 쌓이면 계산'}</small></div>
+  </div>
+  <details class="ff-insight-more"><summary>계산 기준 자세히 보기</summary><p>순자산 증감은 두 달의 자산 평가잔액과 부채잔액 차이이며, 투자수익률이나 저축 성과를 뜻하지 않습니다.</p><p>현금성 자산은 현금·예금만 포함합니다. 월 필수비용은 최근 최대 3개월의 식비·주거비·교통비·통신비·의료·보험·대출이자 기록 평균으로 추정합니다. 카드 결제 시점이나 실제 필수지출과 다를 수 있습니다.</p><p>예산은 전체 소비에 대한 선택 기능이며 월마다 다시 입력할 필요가 없습니다. 자산과 현금흐름은 별도 장부이므로 은행 실제 잔액과 월 잔여금액은 일치하지 않을 수 있습니다.</p></details>
+ </section>`;
+}
+function ffV110More(){
+ if(tab!=='더보기')return;
+ const body=$('body');if(!body)return;
+ const sec=document.createElement('section');
+ sec.className='ff-settings-panel';
+ sec.innerHTML=`<details id="ffV110Settings"><summary>월 소비 예산 · 선택 설정</summary><p class="ff-budget-help">한 번만 설정하면 매월 자동으로 비교합니다. 설정하지 않아도 나머지 기능을 그대로 사용할 수 있습니다.</p><label for="ffV110BudgetInput">월 총 소비 예산 (원)</label><input id="ffV110BudgetInput" type="number" inputmode="numeric" min="0" max="1000000000000" step="1000" placeholder="예: 3000000" value="${ffV110Budget===null?'':ffV110Budget}"><div class="ff-budget-row"><button id="ffV110PrevBudget" type="button">지난달 소비로 채우기</button><button id="ffV110BudgetSave" type="button" class="primary">예산 저장</button><button id="ffV110BudgetClear" type="button">예산 해제</button></div><p class="ff-budget-help">예산은 테스트 브라우저에만 저장됩니다. 재무 기록 JSON 백업과 별개이므로 운영 전 통합 예정입니다.</p></details>`;
+ body.prepend(sec);
+ const prior=ffV110PriorMonth(month());
+ $('ffV110PrevBudget').onclick=()=>{if(!ffV110HasFlow(prior)){alert('전월 소비 기록이 없어 자동 제안할 수 없습니다.');return} $('ffV110BudgetInput').value=String(Math.max(0,Math.round(out(totals(prior)))))};
+ $('ffV110BudgetSave').onclick=()=>{const el=$('ffV110BudgetInput');if(el.value.trim()===''||!el.checkValidity())return alert('올바른 월 총 예산을 입력해주세요.');if(ffV110WriteBudget(Number(el.value)))render()};
+ $('ffV110BudgetClear').onclick=()=>{if(ffV110WriteBudget(null))render()};
+}
+const ffV110OldHome=ffRenderHome;
+ffRenderHome=function(){
+ ffV110OldHome();
+ if(tab!=='홈')return;
+ const summary=$('body')?.querySelector('.ff-report-alerts');if(!summary)return;
+ summary.insertAdjacentHTML('beforebegin',ffV110Insights());
+ const link=$('ffV110BudgetLink');
+ if(link)link.onclick=()=>{
+  const prev=ffV110PriorMonth(month());
+  if(ffV110HasFlow(prev)){const amount=Math.max(0,Math.round(out(totals(prev))));if(confirm('전월 소비액 '+won(amount)+'을 매월 소비 예산으로 저장할까요?')){if(ffV110WriteBudget(amount))render()}}
+  else {tab='더보기';render();$('ffV110Settings')?.setAttribute('open','');$('ffV110BudgetInput')?.focus()}
+ };
+};
+const ffV110OldRender=render;
+render=function(){ffV110OldRender();ffV110More()};
+const ffV110Reset=$('ffDemoReset').onclick;
+$('ffDemoReset').onclick=()=>{
+ if(confirm('테스트 예시 재무 데이터와 선택 예산을 초기화할까요?')){
+  if(!ffV110PrefReadFailed){try{localStorage.removeItem(FF_V110_PREF_KEY);ffV110Budget=null}catch(e){alert('예산 초기화 실패: '+e.message);return}}
+  ffResetDemo();
+ }
+};
+render();
+</script></html>
