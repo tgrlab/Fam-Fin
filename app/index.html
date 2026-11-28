@@ -914,8 +914,8 @@ function workbookRows(){
  const summary=[['기준월','조회 대상','수입(원)','소비지출(원)','저축·투자(원)','부채 원금상환(원)','내부이체 받음(원)','내부이체 보냄(원)','월 잔여금액(원)','총자산(원)','총부채(원)','순자산(원)']];
  const ledger=[['월','입력 대상','구분','항목','금액(원)','비고']];
  const cards=[['월','입력 대상','카드명','이용일','가맹점','카테고리','반영금액(원)','기타 정보']];
- const assets=[['월','입력 대상','자산명','자산 유형','평가금액(원)','기관','시장','종목코드','수량','가격','환율','기준일']];
- const debts=[['월','입력 대상','부채명','부채 유형','잔액(원)','금융기관']];
+ const assets=[['월','입력 대상','자산명','자산 유형','평가금액(원)','기관','시장','종목코드','수량','가격','환율','기준일','취득·투자원금(원)','메모']];
+ const debts=[['월','입력 대상','부채명','부채 유형','잔액(원)','금융기관','최초 대출원금(원)','연 금리(%)','상환방식','월 상환액(원)','만기일','메모']];
  const transfers=[['월','보내는 사람','받는 사람','보내는 계좌','받는 계좌','금액(원)','메모']];
  const repaymentsSheet=[['월','입력 대상','대출명','원금 상환(원)','이자(원)','기초잔액(원)','상환기간','연이율(%)','상환방식']];
  const months=Object.keys(db.months||{}).sort();
@@ -929,8 +929,8 @@ function workbookRows(){
    }
    for(const r of Object.values(q.fixed||{}))ledger.push([m,ownerLabel(o),r.excluded?'고정비(집계 제외)':'고정비',r.name||'',Number(r.amount)||0,String(r.category||'')]);
    for(const r of Object.values(q.loanPayments||{}))repaymentsSheet.push([m,ownerLabel(o),r.name||'',Number(r.principal)||0,Number(r.interest)||0,Number(r.opening)||0,Number(r.periods)||0,Number(r.rate)||0,r.method||'']);
-   for(const a of q.assets||[])assets.push([m,ownerLabel(o),a.name||'',a.group||'',Number(a.amount)||0,a.institution||'',a.stock?.market||'',a.stock?.code||'',a.stock?.qty??'',a.stock?.price??'',a.stock?.fx??'',a.stock?.date||'']);
-   for(const a of q.debts||[])debts.push([m,ownerLabel(o),a.name||'',a.group||'',Number(a.amount)||0,a.institution||'']);
+   for(const a of q.assets||[])assets.push([m,ownerLabel(o),a.name||'',a.group||'',Number(a.amount)||0,a.institution||'',a.stock?.market||'',a.stock?.code||'',a.stock?.qty??'',a.stock?.price??'',a.stock?.fx??'',a.stock?.date||'',a.cost??'',a.note||'']);
+   for(const a of q.debts||[])debts.push([m,ownerLabel(o),a.name||'',a.kind||a.group||'',Number(a.amount)||0,a.institution||'',a.cost??'',a.rate??'',a.method||'',a.payment??'',a.maturity||'',a.note||'']);
   }
   // Aggregate across all owners once; internal transfers are movements, not income.
   const t=totals(m,owners),tin=(db.transfers||[]).filter(x=>x.month===m);
@@ -939,7 +939,32 @@ function workbookRows(){
   summary.push([m,'전체',t.income,out(t),t.saving,t.principal,gross,gross,t.income-out(t)-t.saving-t.principal,t.assets,t.debts,t.assets-t.debts]);
  }
  for(const x of db.transfers||[])transfers.push([x.month,ownerLabel(x.from),ownerLabel(x.to),x.fromAccount||'',x.toAccount||'',Number(x.amount)||0,x.memo||'']);
- return [['종합현황',summary],['가계부',ledger],['카드내역',cards],['자산현황',assets],['부채현황',debts],['내부이체',transfers],['대출상환',repaymentsSheet]];
+ const exportedAt=new Date().toLocaleString('ko-KR');
+ const guide=[
+  ['Fam-Fin 엑셀 백업 · 사용 안내','내용'],
+  ['내보낸 시각',exportedAt],
+  ['파일 용도','가계·자산·부채 기록을 Excel / Numbers에서 조회하고 확인하기 위한 파일'],
+  ['복원 안내','이 엑셀 파일은 Fam-Fin 앱에 직접 복원할 수 없습니다. 전체 복구는 별도로 저장한 JSON 백업을 사용하세요.'],
+  ['데이터 범위','엑셀 내보내기 시점에 로그인된 가족의 앱 데이터'],
+  ['개인정보 보호','금융정보가 포함될 수 있습니다. 비밀번호·로그인 토큰은 포함하지 않으며 파일을 공개 저장소에 업로드하지 마세요.'],
+  ['금액 단위','원(KRW)'],
+  ['종합현황','월별 가족 합계 및 잔여금액'],
+  ['가계부','월별 본인·배우자·공동 수입·지출 등 원장'],
+  ['카드내역','카드 거래별 기록'],
+  ['자산현황 / 부채현황','종목·기관·원금·금리 등 현재 입력된 월별 잔액'],
+  ['내부이체 / 대출상환','계좌 간 이동과 대출 상환 내역'],
+  ['설정정보','입력대상 이름, 분류, 고정비 설정, 월 예산, 카드 양식 설정 개수(민감한 상세 매핑 제외)'],
+  ['주의','엑셀 내용 직접 수정은 앱의 원본 데이터에 반영되지 않습니다.']
+ ];
+ const settings=[['설정 구분','항목','값','기타 정보']];
+ for(const o of owners)settings.push(['입력대상',o,ownerLabel(o),'']);
+ for(const [kind,arr] of [['수입 분류',db.incomes],['소비 분류',db.cats],['저축·투자 분류',db.savings],['원금상환 분류',db.repayments]])for(const item of arr||[])settings.push([kind,item,'','']);
+ for(const f of db.fixed||[])settings.push(['고정비 설정',f.name||'',f.amount??'',ownerLabel(f.owner)+' / '+(f.category||'')+' / '+(f.start||'')+' ~ '+(f.end||'')]);
+ const budget=typeof ffV110Budget!=='undefined'?ffV110Budget:null;
+ settings.push(['월 예산','예산 설정',budget??'미설정','']);
+ settings.push(['카드 양식 설정','저장된 양식 수',typeof cardTemplates!=='undefined'?cardTemplates.length:0,'카드 엑셀의 열 대응 상세 설정은 JSON 복구용 백업에만 포함']);
+ for(const [m,entry] of Object.entries(db.closedMonths||{}))settings.push(['월 기록 확정',m,'확정',entry?.at||'']);
+ return [['백업안내',guide],['종합현황',summary],['가계부',ledger],['카드내역',cards],['자산현황',assets],['부채현황',debts],['내부이체',transfers],['대출상환',repaymentsSheet],['설정정보',settings]];
 }
 function makeXlsx(sheets){
  const enc=new TextEncoder(),xmlEsc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
@@ -970,13 +995,14 @@ function makeXlsx(sheets){
  let csize=0;for(const x of central){parts.push(x);csize+=x.length}const end=new Uint8Array(22);u32(end,0,0x06054b50);u16(end,8,files.length);u16(end,10,files.length);u32(end,12,csize);u32(end,16,offset);parts.push(end);
  return new Blob(parts,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
 }
-function exportXlsx(){try{const blob=makeXlsx(workbookRows());const name='Fam-Fin-가계현황-'+new Date().toISOString().slice(0,10)+'.xlsx';const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}catch(e){alert('엑셀 내보내기에 실패했습니다: '+e.message)}}
-function backupPanel(){ $('body').innerHTML=`<section><h3>데이터 백업·복원</h3><p class="notice">${esc(backupStats(db))}</p><button class="primary" id="backup">JSON 전체 백업</button><button class="wide" id="exportXlsx">엑셀(XLSX) 내보내기</button><p class="notice">JSON은 전체 복원용입니다. XLSX는 엑셀 조회·분석용이며 복원할 수 없습니다.</p></section><section><h3>백업 복원 / 이전 버전 이전</h3><p>v0.4~v0.7 JSON 또는 v0.8~v0.99 JSON 백업을 선택하세요. 미리보기 후 현재 데이터를 교체합니다.</p><input type="file" id="restoreFile" accept=".json,application/json"><p id="restoreInfo" role="status"></p><button class="primary" id="restoreApply" disabled>백업으로 교체 복원</button><button class="wide" id="undoRestore">직전 복원 취소</button><p class="notice">복원 전 현재 데이터를 별도 로컬 복구본으로 보관합니다. 중요 데이터는 JSON으로 별도 다운로드하세요.</p></section><section><h3>저장 안내</h3><p class="notice">현재 기기 브라우저에만 저장됩니다. 부부 계정 동기화 및 실제 시세 API는 연결 전입니다.</p></section>`;
- let candidate=null;$('backup').onclick=()=>backupNow();$('exportXlsx').onclick=exportXlsx;
- $('restoreFile').onchange=async e=>{candidate=null;$('restoreApply').disabled=true;let f=e.target.files[0];if(!f)return;try{if(f.size>20*1024*1024)throw Error('20MB 이하 JSON을 선택하세요.');let next=checkBackup(JSON.parse(await f.text()));if(tab!=='더보기'||$('restoreFile')!==e.target||e.target.files[0]!==f)return;candidate=next;$('restoreInfo').textContent='검증 완료: '+backupStats(candidate);$('restoreApply').disabled=false}catch(err){if(tab==='더보기'&&$('restoreFile')===e.target)$('restoreInfo').textContent='복원 불가: '+err.message}};
+function exportXlsx(){try{const blob=makeXlsx(workbookRows());const name='Fam-Fin-엑셀백업-'+new Date().toISOString().slice(0,10)+'.xlsx';const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}catch(e){alert('엑셀 내보내기에 실패했습니다: '+e.message)}}
+function backupPanel(){ $('body').innerHTML=`<section><h3>데이터 백업</h3><p class="notice">${esc(backupStats(db))}</p><button class="primary wide" id="exportXlsx">엑셀 백업 (.xlsx) · 조회·보관용</button><button class="wide" id="backup">전체 복구 백업 (.json)</button><p class="notice">엑셀은 Excel·Numbers에서 내용을 쉽게 확인하는 용도입니다. 가계부 전체 복구에는 JSON이 필요하므로 두 파일 모두 보관하세요.</p></section><section><h3>백업 복원 / 이전 버전 이전</h3><p>백업 파일(.json)을 선택하면 내용과 형식을 검사합니다. 엑셀(.xlsx)은 앱으로 복원할 수 없습니다.</p><input type="file" id="restoreFile" accept=".json,application/json"><p id="restoreInfo" role="status"></p><button class="primary" id="restoreApply" disabled>백업으로 교체 복원</button><button class="wide" id="undoRestore">직전 복원 취소</button><p class="notice">복원 전 현재 데이터를 별도 로컬 복구본으로 보관합니다. 중요 데이터는 JSON으로 별도 다운로드하세요.</p></section><section><h3>저장 안내</h3><p class="notice">현재 테스트 앱은 Supabase에 기록을 동기화합니다. 엑셀은 조회용, JSON은 전체 복구 자료이므로 안전하게 따로 보관하세요.</p></section>`;
+ if(window.ffCloudReady){$('restoreApply').disabled=true;$('undoRestore').disabled=true;$('restoreInfo').textContent='클라우드 연결 상태에서는 JSON 전체 복원을 아직 지원하지 않습니다. 복구용 파일은 별도로 보관하세요.';}
+ let candidate=null;$('backup').onclick=()=>{try{backupNow()}catch(e){alert('JSON 백업 실패: '+e.message)}};$('exportXlsx').onclick=exportXlsx;
+ $('restoreFile').onchange=async e=>{candidate=null;$('restoreApply').disabled=true;let f=e.target.files[0];if(!f)return;try{if(f.size>20*1024*1024)throw Error('20MB 이하 JSON을 선택하세요.');let next=checkBackup(JSON.parse(await f.text()));if(tab!=='더보기'||$('restoreFile')!==e.target||e.target.files[0]!==f)return;candidate=next;$('restoreInfo').textContent='검증 완료: '+backupStats(candidate);$('restoreApply').disabled=!!window.ffCloudReady}catch(err){if(tab==='더보기'&&$('restoreFile')===e.target)$('restoreInfo').textContent='복원 불가: '+err.message}};
  function replaceData(next){try{localStorage.setItem(RECOVERY_KEY,JSON.stringify(db));localStorage.setItem(STORAGE_KEY,JSON.stringify(next));db=next;storageReadFailed=false;cats=db.cats;incomes=db.incomes;savings=db.savings;repayments=db.repayments;parsed=null;render();alert('복원 완료. 저장된 월과 항목을 확인하세요.')}catch(e){alert('복원 실패: '+e.message)}}
- $('restoreApply').onclick=()=>{if(candidate&&confirm('현재 데이터를 백업 내용으로 교체합니다. 계속할까요?'))replaceData(candidate)};
- $('undoRestore').onclick=()=>{try{let r=localStorage.getItem(RECOVERY_KEY);if(!r)return alert('직전 복구본이 없습니다.');let next=checkBackup(JSON.parse(r));if(confirm('직전 복원 전 데이터로 돌아갈까요?'))replaceData(next)}catch(e){alert('복구 실패: '+e.message)}};
+ $('restoreApply').onclick=()=>{if(window.ffCloudReady)return alert('클라우드 계정으로 로그인한 상태에서는 안전한 전체 복원 검증이 끝날 때까지 복원을 제한합니다. JSON 백업을 보관하세요.');if(candidate&&confirm('현재 데이터를 백업 내용으로 교체합니다. 계속할까요?'))replaceData(candidate)};
+ $('undoRestore').onclick=()=>{if(window.ffCloudReady)return alert('클라우드 데이터 보호를 위해 이 복구 기능은 현재 사용하지 않습니다.');try{let r=localStorage.getItem(RECOVERY_KEY);if(!r)return alert('직전 복구본이 없습니다.');let next=checkBackup(JSON.parse(r));if(confirm('직전 복원 전 데이터로 돌아갈까요?'))replaceData(next)}catch(e){alert('복구 실패: '+e.message)}};
 }
 // Explicit monthly decision: same amount alone does not prove a duplicate.
 const originalFixedPanel=fixedPanel;
@@ -1392,7 +1418,7 @@ function ffPayload(){return {...db,cloudBudget:ffV110Budget,cloudCardTemplates:c
 function ffSnapshot(){return JSON.stringify(ffPayload())}
 function ffShowAuth(message=''){document.body.classList.remove('ff-auth-ready');ffAuth.style.display='flex';document.getElementById('ffAuthMessage').textContent=message}
 function ffShowApp(){document.body.classList.add('ff-auth-ready');ffAuth.style.display='none';ffMakeCloudBar();render()}
-function ffMakeCloudBar(){let bar=document.getElementById('ffCloudBar');if(!bar){bar=document.createElement('div');bar.id='ffCloudBar';bar.style.cssText='padding:10px 12px;max-width:480px;margin:auto';bar.innerHTML='<div class="ff-cloud-head"><small>☁ 클라우드 연결</small><span id="ffSyncStatus" class="ff-cloud-status">불러오는 중</span></div><div class="ff-sync-actions"><button type="button" id="ffSyncBackup">JSON 백업</button><button type="button" id="ffSyncReload">서버 내용 다시 불러오기</button></div>';const main=document.querySelector('main');main.insertBefore(bar,main.firstChild)}document.getElementById('ffSyncBackup').onclick=()=>backupNow();document.getElementById('ffSyncReload').onclick=async()=>{if((ffDirty||ffConflict)&&!confirm('아직 서버에 저장되지 않은 변경 내용이 있을 수 있습니다. JSON 백업 후 새로 불러오기를 권장합니다. 계속할까요?'))return;await ffLoadCloud().catch(e=>ffStatus(e.message,'error'))};ffStatus('저장 완료')}
+function ffMakeCloudBar(){let bar=document.getElementById('ffCloudBar');if(!bar){bar=document.createElement('div');bar.id='ffCloudBar';bar.style.cssText='padding:10px 12px;max-width:480px;margin:auto';bar.innerHTML='<div class="ff-cloud-head"><small>☁ 클라우드 연결</small><span id="ffSyncStatus" class="ff-cloud-status">불러오는 중</span></div><div class="ff-sync-actions"><button type="button" id="ffSyncExcel">엑셀 백업</button><button type="button" id="ffSyncBackup">JSON 백업</button><button type="button" id="ffSyncReload">서버 내용 다시 불러오기</button></div>';const main=document.querySelector('main');main.insertBefore(bar,main.firstChild)}document.getElementById('ffSyncExcel').onclick=exportXlsx;document.getElementById('ffSyncBackup').onclick=()=>{try{backupNow()}catch(e){alert('JSON 백업 실패: '+e.message)}};document.getElementById('ffSyncReload').onclick=async()=>{if((ffDirty||ffConflict)&&!confirm('아직 서버에 저장되지 않은 변경 내용이 있을 수 있습니다. JSON 백업 후 새로 불러오기를 권장합니다. 계속할까요?'))return;await ffLoadCloud().catch(e=>ffStatus(e.message,'error'))};ffStatus('저장 완료')}
 async function ffLoadCloud(){ffLoading=true;window.ffCloudReady=false;ffStatus('불러오는 중');try{let hh=await ffApi('fam_fin_households?select=id&order=created_at.asc&limit=2');if(!hh.length){const user=await ffAuthRequest('user',{headers:ffRequestHeaders(ffSession.access_token)});if(!user?.id)throw Error('사용자 확인 실패');hh=await ffApi('fam_fin_households?select=id',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({created_by:user.id,name:'우리 가족'})})}if(!hh.length||!hh[0].id)throw Error('가족 데이터 초기화에 실패했습니다.');ffHousehold=hh[0].id;const rs=await ffApi('fam_fin_snapshots?select=payload,revision&household_id=eq.'+encodeURIComponent(ffHousehold)+'&limit=1');if(rs.length!==1)throw Error('가계부 저장소 조회 실패');const raw=rs[0].payload||{};let clean=Object.keys(raw).length?checkBackup(structuredClone(raw)):ffEmpty();db=clean;cats=db.cats;incomes=db.incomes;savings=db.savings;repayments=db.repayments;ffV110Budget=Number.isSafeInteger(raw.cloudBudget)?raw.cloudBudget:null;cardTemplates=Array.isArray(raw.cloudCardTemplates)?raw.cloudCardTemplates.filter(validCardTemplate):[];ffRevision=rs[0].revision;ffLastSynced=ffSnapshot();ffConflict=false;ffDirty=false;ffBusy=false;ffLoading=false;window.ffCloudReady=true;tab='홈';filter='전체';owner='본인';$('month').value=new Date().toISOString().slice(0,7);ffShowApp()}catch(e){ffLoading=false;window.ffCloudReady=false;ffShowAuth('클라우드 데이터 연결 실패: '+e.message);throw e}}
 function ffQueue(){if(!window.ffCloudReady||ffLoading||ffConflict)return;let current=ffSnapshot();if(current===ffLastSynced&&!ffBusy){ffDirty=false;ffStatus('저장 완료');return}ffDirty=true;ffStatus('저장 대기','warning');clearTimeout(ffTimer);ffTimer=setTimeout(ffFlush,750)}
 window.ffCloudQueue=ffQueue;
