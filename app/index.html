@@ -907,7 +907,7 @@ function checkBackup(raw){
  return JSON.parse(JSON.stringify(x));
 }
 function downloadFile(name,body,type){let url=URL.createObjectURL(new Blob([body],{type}));let a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-function backupNow(data=db,label='backup'){downloadFile('family-'+label+'-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({format:'family-finance-backup',version:14,createdAt:new Date().toISOString(),data},null,2),'application/json')}
+function backupNow(data=db,label='backup'){const source=window.ffCloudReady&&data===db?ffPayload():data;const verified=checkBackup(structuredClone(source));downloadFile('family-'+label+'-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({format:'family-finance-backup',version:14,createdAt:new Date().toISOString(),data:verified},null,2),'application/json')}
 function backupStats(x){let ms=Object.keys(x.months).sort(),rows=Object.values(x.months).flatMap(Object.values);return `${ms.length}개월 · ${ms[0]||'기록 없음'} ~ ${ms.at(-1)||'기록 없음'} · 자산/부채 ${rows.reduce((n,q)=>n+q.assets.length+q.debts.length,0)}건 · 카드 거래 ${rows.reduce((n,q)=>n+Object.values(q.cards).flat().length,0)}건`}
 // XLSX SpreadsheetML export: runs fully offline, no external library or server.
 function workbookRows(){
