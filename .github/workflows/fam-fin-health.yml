@@ -1,0 +1,30 @@
+name: Fam-Fin production health check
+on:
+  schedule:
+    - cron: '17 0,12 * * *'
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/fam-fin-health.yml'
+permissions:
+  contents: read
+concurrency:
+  group: fam-fin-health
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Read-only Data API connectivity check
+        env:
+          SUPABASE_URL: 'https://uhvmcfwcggesilfteklw.supabase.co'
+          SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_OD57_kKwVC4LTQXeeBkpMw_8SfXPy3D'
+        run: |
+          set -euo pipefail
+          curl --silent --show-error --fail --retry 1 --max-time 20 \
+            --header "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            --header "Accept: application/json" \
+            --output /dev/null \
+            "$SUPABASE_URL/rest/v1/fam_fin_snapshots?select=revision&limit=0"
+          echo "Production Data API connectivity OK (no rows requested)."
